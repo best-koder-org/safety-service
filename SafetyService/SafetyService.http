@@ -1,0 +1,6 @@
+@SafetyService_HostAddress = http://localhost:5043
+
+GET {{SafetyService_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
