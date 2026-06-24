@@ -9,6 +9,8 @@ public class SafetyDbContext : DbContext
 
     public DbSet<BlockedUser> BlockedUsers => Set<BlockedUser>();
     public DbSet<UserReport> Reports => Set<UserReport>();
+    public DbSet<ForumPost> ForumPosts => Set<ForumPost>();
+    public DbSet<ForumVote> ForumVotes => Set<ForumVote>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -28,5 +30,25 @@ public class SafetyDbContext : DbContext
         
         modelBuilder.Entity<UserReport>()
             .HasIndex(r => r.Status);
+
+        // Forum indexes
+        modelBuilder.Entity<ForumPost>()
+            .HasIndex(p => p.AuthorId);
+
+        modelBuilder.Entity<ForumPost>()
+            .HasIndex(p => p.Category);
+
+        modelBuilder.Entity<ForumPost>()
+            .HasIndex(p => p.CreatedAt);
+
+        modelBuilder.Entity<ForumVote>()
+            .HasIndex(v => new { v.PostId, v.VoterId })
+            .IsUnique();
+
+        modelBuilder.Entity<ForumVote>()
+            .HasOne(v => v.Post)
+            .WithMany(p => p.Votes)
+            .HasForeignKey(v => v.PostId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
