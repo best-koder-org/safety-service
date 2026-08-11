@@ -5,6 +5,8 @@ using SafetyService.Data;
 using SafetyService.DTOs;
 using SafetyService.Models;
 using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
 
 namespace SafetyService.Controllers;
 
@@ -16,10 +18,19 @@ public class BlockingController : ControllerBase
     private readonly SafetyDbContext _context;
     private readonly ILogger<BlockingController> _logger;
 
-    public BlockingController(SafetyDbContext context, ILogger<BlockingController> logger)
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IConfiguration _configuration;
+
+    public BlockingController(
+        SafetyDbContext context,
+        ILogger<BlockingController> logger,
+        IHttpClientFactory httpClientFactory,
+        IConfiguration configuration)
     {
         _context = context;
         _logger = logger;
+        _httpClientFactory = httpClientFactory;
+        _configuration = configuration;
     }
 
     /// <summary>
@@ -68,6 +79,9 @@ public class BlockingController : ControllerBase
 
         _context.BlockedUsers.Add(block);
         await _context.SaveChangesAsync();
+
+        // Fire-and-forget: notify reputation-service of the block
+        _ = NotifyReputationAsync(blockerId, request.BlockedUserId, request.Reason);
 
         _logger.LogInformation("User {BlockerId} blocked user {BlockedUserId}",
             blockerId, request.BlockedUserId);
@@ -180,4 +194,29 @@ public class BlockingController : ControllerBase
 
         return Ok(new { userId1, userId2, isBlocked });
     }
+
+    private async Task NotifyReputationAsync(string blockerId, string blockedUserId, string? reason)
+    {
+        try
+        {
+            var client = _httpClientFactory.CreateClient("ReputationService");
+            var payload = new
+            {
+                targetKeycloakId = blockedUserId,
+                actorKeycloakId = blockerId,
+                reason = reason ?? "User blocked",
+                status = "Resolved"
+            };
+            var json = JsonSerializer.Serialize(payload);
+            var httpContent = new StringContent(json, Encoding.UTF8, "application/json");
+            var response = await client.PostAsync("/api/reputation/internal/record-block", httpContent);
+            if (!response.IsSuccessStatusCode)
+                _logger.LogWarning("Reputation hook failed: {StatusCode}", response.StatusCode);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to notify reputation-service of block");
+        }
+    }
+
 }

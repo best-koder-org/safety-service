@@ -5,6 +5,8 @@ using SafetyService.Data;
 using SafetyService.DTOs;
 using SafetyService.Models;
 using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
 
 namespace SafetyService.Controllers;
 
@@ -16,10 +18,19 @@ public class ReportsController : ControllerBase
     private readonly SafetyDbContext _context;
     private readonly ILogger<ReportsController> _logger;
 
-    public ReportsController(SafetyDbContext context, ILogger<ReportsController> logger)
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IConfiguration _configuration;
+
+    public ReportsController(
+        SafetyDbContext context,
+        ILogger<ReportsController> logger,
+        IHttpClientFactory httpClientFactory,
+        IConfiguration configuration)
     {
         _context = context;
         _logger = logger;
+        _httpClientFactory = httpClientFactory;
+        _configuration = configuration;
     }
 
     /// <summary>
@@ -184,6 +195,13 @@ public class ReportsController : ControllerBase
 
         await _context.SaveChangesAsync();
 
+        // Fire-and-forget: if resolved, notify reputation-service
+        if (statusEnum == ReportStatus.Resolved)
+        {
+            _ = NotifyReputationAsync(report.ReporterId, report.ReportedUserId,
+                request.Resolution ?? report.ReportType.ToString());
+        }
+
         _logger.LogInformation("Moderator {ReviewerId} updated report {ReportId} to status {Status}",
             reviewerId, id, statusEnum);
 
@@ -239,4 +257,29 @@ public class ReportsController : ControllerBase
             pageSize
         });
     }
+
+    private async Task NotifyReputationAsync(string reporterId, string reportedUserId, string reason)
+    {
+        try
+        {
+            var client = _httpClientFactory.CreateClient("ReputationService");
+            var payload = new
+            {
+                targetKeycloakId = reportedUserId,
+                actorKeycloakId = reporterId,
+                reason = reason,
+                status = "Resolved"
+            };
+            var json = JsonSerializer.Serialize(payload);
+            var httpContent = new StringContent(json, Encoding.UTF8, "application/json");
+            var response = await client.PostAsync("/api/reputation/internal/record-report", httpContent);
+            if (!response.IsSuccessStatusCode)
+                _logger.LogWarning("Reputation hook failed: {StatusCode}", response.StatusCode);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to notify reputation-service of resolved report");
+        }
+    }
+
 }

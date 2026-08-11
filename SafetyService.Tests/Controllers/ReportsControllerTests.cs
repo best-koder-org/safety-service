@@ -1,11 +1,14 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Moq;
 using SafetyService.Controllers;
 using SafetyService.Data;
 using SafetyService.DTOs;
 using SafetyService.Tests.TestHelpers;
+using System.Collections.Generic;
+using System.Net.Http;
 using System.Security.Claims;
 
 namespace SafetyService.Tests.Controllers;
@@ -20,7 +23,9 @@ public class ReportsControllerTests : IDisposable
     {
         _context = TestDatabaseHelper.CreateInMemoryContext();
         var logger = Mock.Of<ILogger<ReportsController>>();
-        _controller = new ReportsController(_context, logger);
+        var httpClientFactory = Mock.Of<IHttpClientFactory>();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string>()).Build();
+        _controller = new ReportsController(_context, logger, httpClientFactory, config);
         SetUser(_controller, TestUserId);
     }
 
