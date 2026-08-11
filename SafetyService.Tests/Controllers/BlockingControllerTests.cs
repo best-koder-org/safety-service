@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Moq;
 using SafetyService.Controllers;
 using SafetyService.DTOs;
 using SafetyService.Tests.TestHelpers;
+using System.Net.Http;
 using System.Security.Claims;
 
 namespace SafetyService.Tests.Controllers;
@@ -19,7 +21,9 @@ public class BlockingControllerTests : IDisposable
     {
         _context = TestDatabaseHelper.CreateInMemoryContext();
         var logger = Mock.Of<ILogger<BlockingController>>();
-        _controller = new BlockingController(_context, logger);
+        var httpClientFactory = Mock.Of<IHttpClientFactory>();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string>()).Build();
+        _controller = new BlockingController(_context, logger, httpClientFactory, config);
         SetUser(_controller, TestUserId);
     }
 

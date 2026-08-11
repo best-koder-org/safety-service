@@ -52,6 +52,18 @@ builder.Services.AddSwaggerGen(c =>
     }
 });
 
+
+// ── HTTP Client: reputation-service ──────────────────────────────
+builder.Services.AddHttpClient("ReputationService", client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["Services:ReputationService"]
+        ?? "http://localhost:8091");
+    client.DefaultRequestHeaders.Add("X-Internal-API-Key",
+        builder.Configuration["InternalAuth:ApiKey"]
+        ?? "reputation-service-internal-key-dev-only");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
+
 // Database
 builder.Services.AddDbContext<SafetyDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection") 
